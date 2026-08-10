@@ -1,7 +1,7 @@
 # CLAUDE.md — Knock Executive Search Platform
 
 > Complete system documentation for AI agents working on this codebase.
-> Last updated: 2026-08-09
+> Last updated: 2026-08-10
 
 ---
 
@@ -617,6 +617,12 @@ knock/
 
 ### Stickiness Strategy
 The 10–16-week search engagement is the key window. Each touchpoint that gives the client a reason to come back to a Knock-controlled surface (vs. waiting for an email) deepens habituation and reduces shop-around risk. Priorities are ordered to maximize return-visits per active search.
+
+### Recently Shipped (2026-08-10)
+- **Remembered email is scoped per search (v1.68 stickiness + privacy)** — the zero-click deep-link flow no longer treats the last email used on the browser as the credential for every Knock search. Successful lookups save under a reference-specific local-storage key, so a client serving on multiple committees can pin both searches without search B auto-submitting search A's contact address. The v1.67 global key remains as a backward-compatible bridge and is replaced by the scoped key as soon as that lookup verifies.
+- **Refresh failures preserve the last-known status (v1.68 resilience)** — manual refresh, three-minute polling, and visible-tab resume now share one guarded refresh path. A transient background/API failure no longer hides an already-rendered status card or moves keyboard focus to an error; manual failures keep the useful card visible and explain that it is the last update. The in-flight guard also prevents the polling timer and visibility event from issuing overlapping requests.
+- **Freshness announcements are useful rather than noisy (v1.68 a11y)** — the visible “Updated N seconds ago” ticker still walks forward every 15 seconds, but it is no longer a live region that repeatedly interrupts screen-reader users. An explicit, visually hidden status announces “Search status refreshed” once after a successful manual refresh, while lookup/manual failures continue through the assertive error alert. The refresh label is updated through its text node rather than replacing the button's markup.
+- **Cancelling Share no longer mutates the clipboard (v1.68 interaction hygiene)** — an `AbortError` from the native share sheet is now treated as the user's completed cancellation instead of falling through to clipboard copy. Genuine Web Share failures still degrade to clipboard/prompt, and repeated clipboard shares share one reset timer so an older timer cannot prematurely erase newer “Link copied” feedback.
 
 ### Recently Shipped (2026-08-09)
 - **Return visits now always answer “what changed?” (v1.67 stickiness)** — the existing high-water mark already showed “N new updates since you last checked,” but a return visit with no new activity rendered no banner at all, making a successful no-change check indistinguishable from a missing/broken saved mark. The status page now shows “You’re all caught up — no new updates since your last check” when a valid prior mark exists and the current timeline has no newer rows. The banner is a polite live region, so the same novelty/all-caught-up result is announced after the async lookup. Malformed local-storage timestamps are treated as first visits instead of silently producing `NaN` comparisons that suppress every new marker.

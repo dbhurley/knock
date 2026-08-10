@@ -46,6 +46,7 @@
         .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
         .error { background: #fdecea; border: 1px solid #f5b7b1; color: #922; padding: 0.8rem 1rem; border-radius: 6px; font-size: 0.9rem; margin-top: 1rem; display: none; }
         .error.show { display: block; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
         .status-panel { display: none; }
         .status-panel.show { display: block; }
@@ -280,7 +281,7 @@
                 <div class="meta-row" id="target-row" style="display:none"><span class="k">Target start</span><span class="v"><span id="target-start"></span><span class="countdown" id="target-countdown"></span><a class="cal-link" id="target-cal-link" style="display:none" target="_blank" rel="noopener">Add to Google Calendar</a><a class="cal-link ics" id="target-ics-link" style="display:none" download="knock-target-start.ics">Apple / Outlook (.ics)</a></span></div>
 
                 <button type="button" class="refresh-btn" id="refresh-btn" title="Re-check status">
-                    <span aria-hidden="true">&#x21bb;</span> Refresh
+                    <span aria-hidden="true">&#x21bb;</span> <span id="refresh-btn-label">Refresh</span>
                 </button>
                 <button type="button" class="share-btn" id="share-btn" title="Copy a link to this status page">
                     <span aria-hidden="true">&#x2398;</span> <span id="share-btn-label">Share link</span>
@@ -289,7 +290,8 @@
                     <span aria-hidden="true">&#9993;</span> <span>Email Janet</span>
                 </a>
                 <span class="auto-refresh-hint" id="auto-refresh-hint">Auto-refreshes every 3 min while this tab is open</span>
-                <span class="fetched-at" id="fetched-at" style="display:none" aria-live="polite"><span class="pulse"></span><span id="fetched-at-text"></span></span>
+                <span class="fetched-at" id="fetched-at" style="display:none"><span class="pulse"></span><span id="fetched-at-text"></span></span>
+                <span class="sr-only" id="refresh-announcement" role="status" aria-live="polite" aria-atomic="true"></span>
             </div>
 
             <div class="empty-state-card" id="empty-state-card"></div>
@@ -326,9 +328,22 @@
         const panel = document.getElementById('status-panel');
         const btn = document.getElementById('submit-btn');
         const refreshBtn = document.getElementById('refresh-btn');
-        const EMAIL_KEY = 'knock.status.email';
+        const refreshBtnLabel = document.getElementById('refresh-btn-label');
+        const refreshAnnouncement = document.getElementById('refresh-announcement');
+        const LEGACY_EMAIL_KEY = 'knock.status.email';
+        const EMAIL_KEY_PREFIX = 'knock.status.email.'; // suffixed with search ref
         const LAST_SEEN_KEY_PREFIX = 'knock.status.lastSeen.'; // suffixed with search ref
         const BASE_TITLE = document.title;
+
+        // Scope remembered credentials to the search reference. A client can
+        // sit on more than one committee (or run consecutive searches on the
+        // same browser); one global email made opening search B auto-submit the
+        // address last used for search A. Keep the old key as a one-time fallback
+        // for clients returning from v1.67, then write the verified address to
+        // the per-reference key on every successful lookup.
+        function emailStorageKey(searchNumber) {
+            return EMAIL_KEY_PREFIX + String(searchNumber || '').trim().toUpperCase();
+        }
 
         // Compact icon for each client-visible activity type. Two-letter glyphs
         // are used instead of emoji so the visual style stays consistent with
@@ -654,18 +669,27 @@
             }
         }
 
-        function showError(msg) {
+        function clearError() {
+            errEl.textContent = '';
+            errEl.classList.remove('show');
+        }
+
+        function showError(msg, opts) {
             errEl.textContent = msg;
             errEl.classList.add('show');
-            panel.classList.remove('show');
-            document.title = BASE_TITLE;
+            const preservePanel = !!(opts && opts.preservePanel);
+            const moveFocus = !(opts && opts.moveFocus === false);
+            if (!preservePanel) {
+                panel.classList.remove('show');
+                document.title = BASE_TITLE;
+            }
             // Lookup failures happen after an async request, so merely revealing
             // the red box leaves keyboard and screen-reader users at the submit
             // button with no reliable indication that the result changed. The
             // alert role announces the message; moving focus to the now-visible,
             // programmatically focusable box makes the recovery copy immediately
             // reachable and keeps both input aria-describedby links useful.
-            errEl.focus();
+            if (moveFocus) errEl.focus();
         }
 
         function renderStatus(d, opts) {
@@ -2189,21 +2213,28 @@
             panel.classList.add('show');
         }
 
-        async function fetchStatus(searchNumber, contactEmail) {
+        async function fetchStatus(searchNumber, contactEmail, opts) {
+            const silentErrors = !!(opts && opts.silentErrors);
+            const preservePanel = !!(opts && opts.preservePanel);
             const res = await fetch('https://api.askknock.com/api/v1/searches/status', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ search_number: searchNumber, contact_email: contactEmail })
             });
             if (res.status === 404) {
-                showError("We couldn't find a search matching that reference number and email. Double-check both, or reply to your last note from Janet.");
+                if (!silentErrors) {
+                    showError("We couldn't find a search matching that reference number and email. Double-check both, or reply to your last note from Janet.", { preservePanel: preservePanel });
+                }
                 return null;
             }
             if (!res.ok) {
-                showError("Something went wrong on our end. Please try again in a moment, or email janet@askknock.com.");
+                if (!silentErrors) {
+                    showError("Something went wrong on our end. Please try again in a moment, or email janet@askknock.com.", { preservePanel: preservePanel });
+                }
                 return null;
             }
             const body = await res.json();
+            clearError();
             lastFetchedAt = Date.now();
             renderFetchedAt();
             startFetchedAtTicker();
@@ -2235,15 +2266,9 @@
 
         function startAutoRefresh() {
             stopAutoRefresh();
-            autoRefreshTimer = setInterval(async function() {
+            autoRefreshTimer = setInterval(function() {
                 if (document.hidden) return;
-                const ref = refreshBtn.dataset.ref;
-                const email = refreshBtn.dataset.email;
-                if (!ref || !email) return;
-                try {
-                    const d = await fetchStatus(ref, email);
-                    if (d) renderStatus(d);
-                } catch (_) { /* swallow — manual refresh button still works */ }
+                refreshStatus(false);
             }, AUTO_REFRESH_MS);
         }
         function stopAutoRefresh() {
@@ -2252,7 +2277,7 @@
 
         form.addEventListener('submit', async function(e) {
             e.preventDefault();
-            errEl.classList.remove('show');
+            clearError();
             btn.disabled = true;
             btn.textContent = 'Checking…';
 
@@ -2267,8 +2292,16 @@
                     // since last visit." Subsequent auto-refresh and manual
                     // refresh re-renders intentionally do not commit the mark.
                     renderStatus(d, { commitHighWaterMark: true });
-                    // Remember the email locally so refresh + return visits don't need to retype it.
-                    try { localStorage.setItem(EMAIL_KEY, contactEmail); } catch (_) {}
+                    // Remember the verified email for this search only, so a
+                    // deep-link to another committee's search never submits the
+                    // wrong saved address automatically.
+                    try {
+                        localStorage.setItem(emailStorageKey(searchNumber), contactEmail);
+                        // The legacy value has now been verified for this ref (or
+                        // replaced by a manually corrected address). Remove it so
+                        // it cannot be offered to a different search later.
+                        localStorage.removeItem(LEGACY_EMAIL_KEY);
+                    } catch (_) {}
                     refreshBtn.dataset.ref = searchNumber;
                     refreshBtn.dataset.email = contactEmail;
                     startAutoRefresh();
@@ -2289,6 +2322,7 @@
         // Web Share API on mobile when available, falls back to clipboard.
         const shareBtn = document.getElementById('share-btn');
         const shareBtnLabel = document.getElementById('share-btn-label');
+        let shareResetTimer = null;
         shareBtn.addEventListener('click', async function() {
             const ref = refreshBtn.dataset.ref;
             if (!ref) return;
@@ -2303,12 +2337,18 @@
                     await navigator.share({ title: title, url: url });
                     return;
                 }
-            } catch (_) { /* user cancelled share sheet — fall through to copy */ }
+            } catch (err) {
+                // Cancelling a native share sheet is a completed user choice,
+                // not a request to copy behind their back. Only real Web Share
+                // failures fall through to the clipboard fallback.
+                if (err && err.name === 'AbortError') return;
+            }
             try {
                 await navigator.clipboard.writeText(url);
                 shareBtn.classList.add('copied');
                 shareBtnLabel.textContent = 'Link copied';
-                setTimeout(function() {
+                if (shareResetTimer) clearTimeout(shareResetTimer);
+                shareResetTimer = setTimeout(function() {
                     shareBtn.classList.remove('copied');
                     shareBtnLabel.textContent = 'Share link';
                 }, 2000);
@@ -2354,21 +2394,43 @@
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRefNumber(); }
         });
 
-        refreshBtn.addEventListener('click', async function() {
+        let refreshInFlight = false;
+        async function refreshStatus(interactive) {
             const ref = refreshBtn.dataset.ref;
             const email = refreshBtn.dataset.email;
-            if (!ref || !email) return;
-            refreshBtn.disabled = true;
-            const original = refreshBtn.innerHTML;
-            refreshBtn.innerHTML = '<span aria-hidden="true">&#x21bb;</span> Refreshing…';
-            try {
-                const d = await fetchStatus(ref, email);
-                if (d) renderStatus(d);
-            } catch (_) {
-                showError("Couldn't reach the Knock API. Check your connection and try again.");
+            if (!ref || !email || refreshInFlight) return;
+            refreshInFlight = true;
+            if (interactive) {
+                refreshBtn.disabled = true;
+                refreshBtnLabel.textContent = 'Refreshing…';
+                refreshAnnouncement.textContent = '';
             }
-            refreshBtn.disabled = false;
-            refreshBtn.innerHTML = original;
+            try {
+                const d = await fetchStatus(ref, email, {
+                    silentErrors: !interactive,
+                    preservePanel: true
+                });
+                if (d) {
+                    renderStatus(d);
+                    if (interactive) refreshAnnouncement.textContent = 'Search status refreshed.';
+                }
+            } catch (_) {
+                // Background polling should never hide a client's last-known
+                // status or move focus. Manual refreshes keep the useful panel
+                // visible but announce a recoverable connection error.
+                if (interactive) {
+                    showError("Couldn't reach the Knock API. Your last update is still shown below; check your connection and try again.", { preservePanel: true });
+                }
+            } finally {
+                refreshInFlight = false;
+                if (interactive) {
+                    refreshBtn.disabled = false;
+                    refreshBtnLabel.textContent = 'Refresh';
+                }
+            }
+        }
+        refreshBtn.addEventListener('click', function() {
+            refreshStatus(true);
         });
 
         // Pause polling on backgrounded tabs; resume on focus. Page Visibility
@@ -2376,7 +2438,7 @@
         // client has parked but not closed.
         document.addEventListener('visibilitychange', function() {
             if (!document.hidden && refreshBtn.dataset.ref && refreshBtn.dataset.email) {
-                refreshBtn.click();
+                refreshStatus(false);
             }
         });
         window.addEventListener('beforeunload', stopAutoRefresh);
@@ -2385,10 +2447,16 @@
         // also have a remembered email from a prior visit, prefill that too —
         // verification still happens server-side on the (ref, email) pair.
         const params = new URLSearchParams(location.search);
-        const ref = params.get('ref');
+        const ref = (params.get('ref') || '').trim().toUpperCase();
         if (ref) form.elements['search_number'].value = ref;
         let remembered = null;
-        try { remembered = localStorage.getItem(EMAIL_KEY); } catch (_) {}
+        try {
+            remembered = ref ? localStorage.getItem(emailStorageKey(ref)) : null;
+            // Backward-compatible bridge for clients whose only saved address
+            // predates per-search storage. A successful lookup immediately
+            // writes the verified value to the scoped key above.
+            if (!remembered && ref) remembered = localStorage.getItem(LEGACY_EMAIL_KEY);
+        } catch (_) {}
         if (remembered) form.elements['contact_email'].value = remembered;
 
         // Auto-submit when *both* fields are pre-filled (deep-link ref +
