@@ -219,19 +219,19 @@
 
         <form id="status-form" novalidate>
             <div class="field">
-                <label>Reference Number <span class="req">*</span></label>
-                <input type="text" name="search_number" required placeholder="KNK-2026-001" autocomplete="off" spellcheck="false">
+                <label for="search-number">Reference Number <span class="req">*</span></label>
+                <input id="search-number" type="text" name="search_number" required placeholder="KNK-2026-001" autocomplete="off" spellcheck="false" aria-describedby="error">
             </div>
             <div class="field">
-                <label>Contact Email <span class="req">*</span></label>
-                <input type="email" name="contact_email" required placeholder="you@yourschool.org">
+                <label for="contact-email">Contact Email <span class="req">*</span></label>
+                <input id="contact-email" type="email" name="contact_email" required placeholder="you@yourschool.org" autocomplete="email" aria-describedby="error">
             </div>
             <button type="submit" class="submit-btn" id="submit-btn">Check Status</button>
-            <div class="error" id="error"></div>
+            <div class="error" id="error" role="alert" aria-live="assertive" aria-atomic="true" tabindex="-1"></div>
         </form>
 
         <div class="status-panel" id="status-panel">
-            <div class="new-banner" id="new-banner"></div>
+            <div class="new-banner" id="new-banner" role="status" aria-live="polite" aria-atomic="true"></div>
             <div class="status-card">
                 <h2 id="position-title"></h2>
                 <div class="school" id="school-name"></div>
@@ -265,7 +265,7 @@
                 </div>
 
                 <div class="next-milestone" id="next-milestone" style="display:none">
-                    <span class="arrow">→</span> Next: <span id="next-milestone-label"></span>
+                    <span class="arrow" aria-hidden="true">→</span> Next: <span id="next-milestone-label"></span>
                     <div class="next-preview" id="next-preview" style="display:none"></div>
                 </div>
 
@@ -280,13 +280,13 @@
                 <div class="meta-row" id="target-row" style="display:none"><span class="k">Target start</span><span class="v"><span id="target-start"></span><span class="countdown" id="target-countdown"></span><a class="cal-link" id="target-cal-link" style="display:none" target="_blank" rel="noopener">Add to Google Calendar</a><a class="cal-link ics" id="target-ics-link" style="display:none" download="knock-target-start.ics">Apple / Outlook (.ics)</a></span></div>
 
                 <button type="button" class="refresh-btn" id="refresh-btn" title="Re-check status">
-                    <span>&#x21bb;</span> Refresh
+                    <span aria-hidden="true">&#x21bb;</span> Refresh
                 </button>
                 <button type="button" class="share-btn" id="share-btn" title="Copy a link to this status page">
-                    <span>&#x2398;</span> <span id="share-btn-label">Share link</span>
+                    <span aria-hidden="true">&#x2398;</span> <span id="share-btn-label">Share link</span>
                 </button>
                 <a class="email-btn" id="email-btn" href="mailto:janet@askknock.com" title="Email Janet about this search">
-                    <span>&#9993;</span> <span>Email Janet</span>
+                    <span aria-hidden="true">&#9993;</span> <span>Email Janet</span>
                 </a>
                 <span class="auto-refresh-hint" id="auto-refresh-hint">Auto-refreshes every 3 min while this tab is open</span>
                 <span class="fetched-at" id="fetched-at" style="display:none" aria-live="polite"><span class="pulse"></span><span id="fetched-at-text"></span></span>
@@ -659,6 +659,13 @@
             errEl.classList.add('show');
             panel.classList.remove('show');
             document.title = BASE_TITLE;
+            // Lookup failures happen after an async request, so merely revealing
+            // the red box leaves keyboard and screen-reader users at the submit
+            // button with no reliable indication that the result changed. The
+            // alert role announces the message; moving focus to the now-visible,
+            // programmatically focusable box makes the recovery copy immediately
+            // reachable and keeps both input aria-describedby links useful.
+            errEl.focus();
         }
 
         function renderStatus(d, opts) {
@@ -2007,15 +2014,20 @@
             let lastSeen = null;
             try { lastSeen = localStorage.getItem(lastSeenKey); } catch (_) {}
             const lastSeenT = lastSeen ? new Date(lastSeen).getTime() : 0;
+            // Treat a corrupt/stale localStorage value as a first visit. Without
+            // this guard, a truthy but invalid timestamp produces NaN comparisons,
+            // suppressing both the novelty count and every per-row "New" marker.
+            const hasLastSeen = !!lastSeen && Number.isFinite(lastSeenT);
             const acts = Array.isArray(d.recent_activities) ? d.recent_activities : [];
-            const newCount = lastSeen
+            const newCount = hasLastSeen
                 ? acts.filter(function(a) {
                     return a && a.created_at && new Date(a.created_at).getTime() > lastSeenT;
                   }).length
                 : 0;
             if (newCount > 0) {
-                banner.innerHTML = '<strong>' + newCount + ' new update' + (newCount === 1 ? '' : 's') +
-                    '</strong> since you last checked.';
+                const count = document.createElement('strong');
+                count.textContent = newCount + ' new update' + (newCount === 1 ? '' : 's');
+                banner.replaceChildren(count, document.createTextNode(' since you last checked.'));
                 banner.classList.add('show');
                 // Prefix the tab title with the unread count so a pinned/
                 // backgrounded tab signals "something changed" at a glance,
@@ -2028,6 +2040,15 @@
                 // rebuilt from scratch each render above, so the prefix never
                 // stacks across auto-refreshes.
                 document.title = '(' + newCount + ') ' + document.title;
+            } else if (hasLastSeen && acts.length > 0) {
+                // A return visit with no novelty previously rendered no feedback,
+                // making the page look identical to a visit whose high-water mark
+                // failed to load. Confirm the useful negative: the client has seen
+                // everything currently on the timeline. This complements the
+                // existing "N new updates" state and makes every return visit
+                // answer the natural first question, not only visits with movement.
+                banner.textContent = 'You’re all caught up — no new updates since your last check.';
+                banner.classList.add('show');
             }
 
             // Cleared unconditionally, before the branch that sets them: a
@@ -2100,7 +2121,7 @@
                 actCard.classList.add('show');
                 actCard.classList.toggle(
                     'is-new',
-                    !!(lastSeen && d.last_activity_at &&
+                    !!(hasLastSeen && d.last_activity_at &&
                        new Date(d.last_activity_at).getTime() > lastSeenT),
                 );
 
@@ -2112,7 +2133,7 @@
                         if (!a || !a.description) return;
                         const li = document.createElement('li');
                         li.setAttribute('data-icon', ACTIVITY_ICONS[a.activity_type] || '·');
-                        const isNew = lastSeen && a.created_at &&
+                        const isNew = hasLastSeen && a.created_at &&
                             new Date(a.created_at).getTime() > lastSeenT;
                         if (isNew) li.classList.add('is-new');
                         const sum = document.createElement('div');
@@ -2312,8 +2333,17 @@
             try {
                 await navigator.clipboard.writeText(text);
                 refNumEl.classList.add('copied');
+                // The visual checkmark lives in generated CSS content, which is
+                // not reliable feedback for assistive tech. Reflect the copied
+                // state in the focused button's accessible name, then restore the
+                // normal action label when the visual state clears.
+                refNumEl.setAttribute('aria-label', 'Reference number ' + text + ' copied');
                 if (refCopyTimer) clearTimeout(refCopyTimer);
-                refCopyTimer = setTimeout(function() { refNumEl.classList.remove('copied'); }, 1400);
+                refCopyTimer = setTimeout(function() {
+                    refNumEl.classList.remove('copied');
+                    refNumEl.setAttribute('aria-label',
+                        'Reference number ' + text + ' — click to copy');
+                }, 1400);
             } catch (_) {
                 // No clipboard API — fall through silently; the pill already
                 // has user-select: all so a manual triple-click + Cmd-C works.
@@ -2330,7 +2360,7 @@
             if (!ref || !email) return;
             refreshBtn.disabled = true;
             const original = refreshBtn.innerHTML;
-            refreshBtn.innerHTML = '<span>&#x21bb;</span> Refreshing…';
+            refreshBtn.innerHTML = '<span aria-hidden="true">&#x21bb;</span> Refreshing…';
             try {
                 const d = await fetchStatus(ref, email);
                 if (d) renderStatus(d);
