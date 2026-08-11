@@ -16,6 +16,8 @@
         h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 0.5rem; }
         .intro { color: #666; line-height: 1.6; margin-bottom: 2rem; font-size: 0.95rem; }
         .section-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; color: #b8860b; font-weight: 700; margin: 2rem 0 1rem; padding-bottom: 0.4rem; border-bottom: 2px solid #f0e6d0; }
+        .required-note, .draft-status { color: #777; font-size: 0.8rem; line-height: 1.5; margin-bottom: 1rem; }
+        .draft-status { color: #6f5409; }
         .field { margin-bottom: 1.2rem; }
         label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; color: #333; }
         label .req { color: #b8860b; }
@@ -24,6 +26,7 @@
             font-size: 0.92rem; font-family: inherit; background: #fff; transition: border-color 0.2s;
         }
         input:focus, select:focus, textarea:focus { outline: none; border-color: #b8860b; }
+        [aria-invalid="true"] { border-color: #c0392b; }
         textarea { resize: vertical; min-height: 100px; }
         .row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
         @media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
@@ -35,7 +38,9 @@
         }
         .submit-btn:hover { background: #9a7209; }
         .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
-        .error-msg { color: #c0392b; font-size: 0.8rem; margin-top: 0.25rem; display: none; }
+        .form-alert { color: #8f251a; background: #fff2ef; border: 1px solid #e9b9b2; border-radius: 6px; padding: 0.8rem 0.9rem; font-size: 0.85rem; line-height: 1.5; margin: 1rem 0; }
+        .form-alert a { color: inherit; font-weight: 700; }
+        [hidden] { display: none !important; }
         .success-overlay {
             display: none; position: fixed; inset: 0; background: rgba(250,250,248,0.97);
             z-index: 100; justify-content: center; align-items: center; flex-direction: column;
@@ -45,11 +50,12 @@
         .success-overlay h2 { font-size: 1.8rem; margin-bottom: 0.5rem; color: #1a1a1a; }
         .success-overlay .check { font-size: 3rem; margin-bottom: 1rem; }
         .success-overlay p { color: #666; max-width: 400px; line-height: 1.6; }
-        .success-overlay .search-num { font-family: monospace; background: #f5f0e8; padding: 0.3rem 0.8rem; border-radius: 4px; color: #b8860b; font-weight: 700; margin: 1rem 0; display: inline-block; }
+        .success-overlay .search-num { font-family: monospace; background: #f5f0e8; padding: 0.45rem 0.8rem; border: 1px solid #e7d8b7; border-radius: 4px; color: #8a6508; font-weight: 700; margin: 1rem 0; display: inline-block; cursor: pointer; }
         .success-overlay a { color: #b8860b; text-decoration: none; margin-top: 1.5rem; display: inline-block; }
         footer { text-align: center; padding: 2rem; font-size: 0.8rem; color: #aaa; border-top: 1px solid #eee; }
         footer a { color: #b8860b; text-decoration: none; }
         .band-info { font-size: 0.78rem; color: #888; margin-top: 0.2rem; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     </style>
 </head>
 <body>
@@ -63,21 +69,25 @@
         <p class="intro">Tell us about your school and the position you're looking to fill. Janet, our search coordinator, will review your inquiry and be in touch within 24 hours.</p>
 
         <form id="intake-form" novalidate>
-            <div class="section-title">Your School</div>
+            <p class="required-note"><span aria-hidden="true">*</span> Required fields</p>
+            <p class="draft-status" id="draft-status" role="status" aria-live="polite"></p>
+            <div class="form-alert" id="form-alert" role="alert" tabindex="-1" hidden></div>
+
+            <h2 class="section-title">Your School</h2>
 
             <div class="field">
-                <label>School Name <span class="req">*</span></label>
-                <input type="text" name="school_name" required placeholder="e.g., Greenfield Academy">
+                <label for="school-name">School Name <span class="req" aria-hidden="true">*</span></label>
+                <input id="school-name" type="text" name="school_name" required autocomplete="organization" placeholder="e.g., Greenfield Academy">
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>City <span class="req">*</span></label>
-                    <input type="text" name="city" required>
+                    <label for="city">City <span class="req" aria-hidden="true">*</span></label>
+                    <input id="city" type="text" name="city" required autocomplete="address-level2">
                 </div>
                 <div class="field">
-                    <label>State <span class="req">*</span></label>
-                    <select name="state" required>
+                    <label for="state">State <span class="req" aria-hidden="true">*</span></label>
+                    <select id="state" name="state" required autocomplete="address-level1">
                         <option value="">Select state</option>
                         <option>AL</option><option>AK</option><option>AZ</option><option>AR</option><option>CA</option>
                         <option>CO</option><option>CT</option><option>DE</option><option>DC</option><option>FL</option>
@@ -94,36 +104,35 @@
                 </div>
             </div>
 
-            <div class="section-title">Your Contact Information</div>
+            <h2 class="section-title">Your Contact Information</h2>
 
             <div class="row">
                 <div class="field">
-                    <label>Your Name <span class="req">*</span></label>
-                    <input type="text" name="contact_name" required>
+                    <label for="contact-name">Your Name <span class="req" aria-hidden="true">*</span></label>
+                    <input id="contact-name" type="text" name="contact_name" required autocomplete="name">
                 </div>
                 <div class="field">
-                    <label>Your Title</label>
-                    <input type="text" name="contact_title" placeholder="e.g., Board Chair">
+                    <label for="contact-title">Your Title</label>
+                    <input id="contact-title" type="text" name="contact_title" autocomplete="organization-title" placeholder="e.g., Board Chair">
                 </div>
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>Email <span class="req">*</span></label>
-                    <input type="email" name="contact_email" required>
-                    <div class="error-msg" id="email-error">Please enter a valid email address</div>
+                    <label for="contact-email">Email <span class="req" aria-hidden="true">*</span></label>
+                    <input id="contact-email" type="email" name="contact_email" required autocomplete="email" inputmode="email">
                 </div>
                 <div class="field">
-                    <label>Phone</label>
-                    <input type="tel" name="contact_phone" placeholder="(555) 555-5555">
+                    <label for="contact-phone">Phone</label>
+                    <input id="contact-phone" type="tel" name="contact_phone" autocomplete="tel" inputmode="tel" placeholder="(555) 555-5555">
                 </div>
             </div>
 
-            <div class="section-title">The Position</div>
+            <h2 class="section-title">The Position</h2>
 
             <div class="field">
-                <label>Position to Fill <span class="req">*</span></label>
-                <select name="position_category" required>
+                <label for="position-category">Position to Fill <span class="req" aria-hidden="true">*</span></label>
+                <select id="position-category" name="position_category" required aria-controls="other-position-field">
                     <option value="">Select position</option>
                     <option value="head_of_school">Head of School / Headmaster</option>
                     <option value="division_head">Division Head (Lower/Middle/Upper)</option>
@@ -139,15 +148,15 @@
                 </select>
             </div>
 
-            <div class="field" id="other-position-field" style="display:none;">
-                <label>Please specify the position</label>
-                <input type="text" name="position_other">
+            <div class="field" id="other-position-field" hidden>
+                <label for="position-other">Please specify the position <span class="req" aria-hidden="true">*</span></label>
+                <input id="position-other" type="text" name="position_other" disabled>
             </div>
 
             <div class="row">
                 <div class="field">
-                    <label>Approximate Salary Range <span class="req">*</span></label>
-                    <select name="salary_band" required>
+                    <label for="salary-band">Approximate Salary Range <span class="req" aria-hidden="true">*</span></label>
+                    <select id="salary-band" name="salary_band" required aria-describedby="fee-display">
                         <option value="">Select range</option>
                         <option value="band_a">$70,000 - $100,000</option>
                         <option value="band_b">$100,000 - $150,000</option>
@@ -157,38 +166,38 @@
                         <option value="band_f">$375,000 - $500,000</option>
                         <option value="band_g">$500,000+</option>
                     </select>
-                    <div class="band-info" id="fee-display"></div>
+                    <div class="band-info" id="fee-display" role="status" aria-live="polite"></div>
                 </div>
                 <div class="field">
-                    <label>Target Start Date</label>
-                    <input type="date" name="target_start_date">
+                    <label for="target-start-date">Target Start Date</label>
+                    <input id="target-start-date" type="date" name="target_start_date">
                 </div>
             </div>
 
             <div class="field">
-                <label>Search Urgency</label>
-                <select name="search_urgency">
+                <label for="search-urgency">Search Urgency</label>
+                <select id="search-urgency" name="search_urgency">
                     <option value="standard">Standard (10-16 weeks)</option>
                     <option value="immediate">Immediate (expedited)</option>
                     <option value="flexible">Flexible (no rush)</option>
                 </select>
             </div>
 
-            <div class="section-title">Tell Us More</div>
+            <h2 class="section-title">Tell Us More</h2>
 
             <div class="field">
-                <label>Brief Description of the Opportunity</label>
-                <textarea name="description" placeholder="What makes this an exciting opportunity? Any context about the transition?"></textarea>
+                <label for="description">Brief Description of the Opportunity</label>
+                <textarea id="description" name="description" placeholder="What makes this an exciting opportunity? Any context about the transition?"></textarea>
             </div>
 
             <div class="field">
-                <label>Specific Requirements or Preferences</label>
-                <textarea name="requirements" placeholder="Any must-haves for the ideal candidate? Experience with boarding, faith-based, specific enrollment size, etc."></textarea>
+                <label for="requirements">Specific Requirements or Preferences</label>
+                <textarea id="requirements" name="requirements" placeholder="Any must-haves for the ideal candidate? Experience with boarding, faith-based, specific enrollment size, etc."></textarea>
             </div>
 
             <div class="field">
-                <label>How Did You Hear About Knock?</label>
-                <select name="referral_source">
+                <label for="referral-source">How Did You Hear About Knock?</label>
+                <select id="referral-source" name="referral_source">
                     <option value="">Select one</option>
                     <option value="referral">Referral from a colleague</option>
                     <option value="nais">NAIS / conference</option>
@@ -203,12 +212,13 @@
         </form>
     </main>
 
-    <div class="success-overlay" id="success">
-        <div class="check">&#10003;</div>
-        <h2>Thank You!</h2>
+    <div class="success-overlay" id="success" role="dialog" aria-modal="true" aria-labelledby="success-title" tabindex="-1">
+        <div class="check" aria-hidden="true">&#10003;</div>
+        <h2 id="success-title">Thank You!</h2>
         <p>Your inquiry has been received. Janet will review the details and be in touch within 24 hours to discuss next steps.</p>
-        <div class="search-num" id="search-number"></div>
-        <p style="margin-top:1.2rem;font-size:0.9rem;">Save your reference number — you can check progress anytime at <a id="status-link" href="/status" style="color:#b8860b;text-decoration:none;font-weight:600;">askknock.com/status</a>.</p>
+        <button type="button" class="search-num" id="search-number" aria-describedby="copy-help"></button>
+        <span class="visually-hidden" id="copy-help">Select to copy your reference number.</span>
+        <p style="margin-top:1.2rem;font-size:0.9rem;">Save your reference number, then <a id="status-link" href="/status" style="color:#b8860b;text-decoration:none;font-weight:600;">open your status page</a> anytime for progress updates.</p>
         <a href="/">Back to Knock</a>
     </div>
 
@@ -217,25 +227,129 @@
     </footer>
 
     <script>
+        const form = document.getElementById('intake-form');
+        const formAlert = document.getElementById('form-alert');
+        const draftStatus = document.getElementById('draft-status');
+        const successOverlay = document.getElementById('success');
+        const searchNumberButton = document.getElementById('search-number');
+        const positionCategory = form.elements['position_category'];
+        const positionOther = form.elements['position_other'];
+        const otherPositionField = document.getElementById('other-position-field');
+        const salaryBand = form.elements['salary_band'];
+        const feeDisplay = document.getElementById('fee-display');
+        const DRAFT_KEY = 'knock.intake.draft.v1';
+        const STATUS_EMAIL_KEY_PREFIX = 'knock.status.email.';
+        let draftTimer = null;
+        let copyResetTimer = null;
+
         const fees = {
             band_a: '$20,000', band_b: '$30,000', band_c: '$40,000',
             band_d: '$55,000', band_e: '$75,000', band_f: '$100,000', band_g: '$125,000'
         };
 
-        document.querySelector('[name="salary_band"]').addEventListener('change', function() {
-            const display = document.getElementById('fee-display');
-            display.textContent = this.value ? 'Fixed search fee: ' + fees[this.value] : '';
-        });
+        function updateFee() {
+            feeDisplay.textContent = salaryBand.value ? 'Fixed search fee: ' + fees[salaryBand.value] : '';
+        }
 
-        document.querySelector('[name="position_category"]').addEventListener('change', function() {
-            document.getElementById('other-position-field').style.display = this.value === 'other' ? 'block' : 'none';
-        });
+        function syncOtherPosition() {
+            const needsOther = positionCategory.value === 'other';
+            otherPositionField.hidden = !needsOther;
+            positionOther.disabled = !needsOther;
+            positionOther.required = needsOther;
+            positionCategory.setAttribute('aria-expanded', String(needsOther));
+            if (!needsOther) {
+                positionOther.value = '';
+                positionOther.removeAttribute('aria-invalid');
+            }
+        }
 
-        document.getElementById('intake-form').addEventListener('submit', async function(e) {
+        function draftData() {
+            const values = {};
+            for (const control of form.elements) {
+                if (control.name && control.type !== 'submit') values[control.name] = control.value;
+            }
+            return values;
+        }
+
+        function saveDraft() {
+            try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draftData())); } catch (_) {}
+        }
+
+        function scheduleDraftSave() {
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(saveDraft, 200);
+        }
+
+        function restoreDraft() {
+            let saved = null;
+            try { saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) {}
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+            let restored = false;
+            Object.entries(saved).forEach(function([name, value]) {
+                const control = form.elements[name];
+                if (!control || typeof value !== 'string') return;
+                if (control.tagName === 'SELECT' && !Array.from(control.options).some(option => option.value === value)) return;
+                control.value = value;
+                restored = restored || Boolean(value);
+            });
+            syncOtherPosition();
+            updateFee();
+            if (restored) draftStatus.textContent = 'Your in-progress inquiry was restored in this tab.';
+        }
+
+        function emailFallback(data) {
+            return 'mailto:janet@askknock.com?subject=' + encodeURIComponent('New Search Inquiry: ' + (data.school_name || 'School')) +
+                '&body=' + encodeURIComponent(
+                    'School: ' + (data.school_name || '') + '\n' +
+                    'Location: ' + (data.city || '') + ', ' + (data.state || '') + '\n' +
+                    'Contact: ' + (data.contact_name || '') + ' (' + (data.contact_email || '') + ')\n' +
+                    'Position: ' + (data.position_other || data.position_category || '') + '\n' +
+                    'Salary Band: ' + (data.salary_band || '') + '\n\n' +
+                    (data.description || '')
+                );
+        }
+
+        function showSubmissionError(message, data) {
+            formAlert.replaceChildren();
+            formAlert.append(document.createTextNode(message + ' '));
+            const emailLink = document.createElement('a');
+            emailLink.href = emailFallback(data);
+            emailLink.textContent = 'Email this inquiry to Janet instead.';
+            formAlert.append(emailLink);
+            formAlert.hidden = false;
+            formAlert.focus();
+        }
+
+        salaryBand.addEventListener('change', updateFee);
+        positionCategory.addEventListener('change', syncOtherPosition);
+        form.addEventListener('input', function(event) {
+            event.target.removeAttribute('aria-invalid');
+            draftStatus.textContent = '';
+            scheduleDraftSave();
+        });
+        form.addEventListener('change', scheduleDraftSave);
+        form.addEventListener('invalid', function(event) {
+            event.target.setAttribute('aria-invalid', 'true');
+        }, true);
+
+        form.addEventListener('submit', async function(e) {
             e.preventDefault();
+            if (!this.checkValidity()) {
+                formAlert.textContent = 'Please review the highlighted required fields.';
+                formAlert.hidden = false;
+                const invalid = this.querySelector(':invalid');
+                if (invalid) {
+                    invalid.setAttribute('aria-invalid', 'true');
+                    invalid.focus();
+                    invalid.reportValidity();
+                }
+                return;
+            }
+
             const btn = document.getElementById('submit-btn');
             btn.disabled = true;
             btn.textContent = 'Submitting...';
+            formAlert.hidden = true;
 
             const data = Object.fromEntries(new FormData(this));
 
@@ -248,9 +362,10 @@
 
                 if (res.ok) {
                     const result = await res.json();
-                    const numEl = document.getElementById('search-number');
                     if (result.search_number) {
-                        numEl.textContent = 'Reference: ' + result.search_number;
+                        searchNumberButton.dataset.reference = result.search_number;
+                        searchNumberButton.textContent = 'Reference: ' + result.search_number;
+                        searchNumberButton.setAttribute('aria-label', 'Reference number ' + result.search_number + ' — select to copy');
                         const linkEl = document.getElementById('status-link');
                         // Prefer the canonical status_url the intake API returns
                         // (one source of truth, built by the same statusUrlFor()
@@ -261,41 +376,52 @@
                         if (linkEl) linkEl.href = result.status_url
                             || ('/status?ref=' + encodeURIComponent(result.search_number));
                     }
-                    // Seed the status-page email under the same localStorage key
-                    // /status reads on load. First click from the success screen
-                    // therefore lands on a form with both fields already filled —
-                    // the client just hits "Check Status" instead of retyping
-                    // their email. Small touch, but it closes the loop on the
-                    // intake → status-page transition that's the first habituation
-                    // moment of every engagement.
-                    if (data.contact_email) {
-                        try { localStorage.setItem('knock.status.email', data.contact_email); } catch (_) {}
+                    // Seed the same reference-scoped credential /status reads.
+                    // The success link therefore opens the new client's verified
+                    // status card immediately without reviving the legacy global
+                    // email key or risking another committee's credential.
+                    if (result.search_number && data.contact_email) {
+                        try {
+                            localStorage.setItem(
+                                STATUS_EMAIL_KEY_PREFIX + result.search_number.trim().toUpperCase(),
+                                data.contact_email.trim()
+                            );
+                        } catch (_) {}
                     }
-                    document.getElementById('success').classList.add('show');
+                    try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+                    successOverlay.classList.add('show');
+                    successOverlay.focus();
                 } else {
-                    // Fallback: send via email
-                    const mailto = 'mailto:janet@askknock.com?subject=New Search Inquiry: ' +
-                        encodeURIComponent(data.school_name) +
-                        '&body=' + encodeURIComponent(
-                            'School: ' + data.school_name + '\n' +
-                            'Location: ' + data.city + ', ' + data.state + '\n' +
-                            'Contact: ' + data.contact_name + ' (' + data.contact_email + ')\n' +
-                            'Position: ' + data.position_category + '\n' +
-                            'Salary Band: ' + data.salary_band + '\n\n' +
-                            data.description
-                        );
-                    window.location.href = mailto;
+                    showSubmissionError('We could not submit your inquiry right now. Your entries are still here; please retry.', data);
                 }
-            } catch (err) {
-                // API unavailable — fallback to email
-                const mailto = 'mailto:janet@askknock.com?subject=New Search Inquiry: ' +
-                    encodeURIComponent(data.school_name);
-                window.location.href = mailto;
+            } catch (_) {
+                showSubmissionError('We could not reach Knock. Your entries are still here; check your connection and retry.', data);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Submit Inquiry';
             }
-
-            btn.disabled = false;
-            btn.textContent = 'Submit Inquiry';
         });
+
+        searchNumberButton.addEventListener('click', async function() {
+            const reference = this.dataset.reference;
+            if (!reference) return;
+            try {
+                await navigator.clipboard.writeText(reference);
+                clearTimeout(copyResetTimer);
+                this.textContent = 'Reference copied';
+                this.setAttribute('aria-label', 'Reference number ' + reference + ' copied');
+                copyResetTimer = setTimeout(() => {
+                    this.textContent = 'Reference: ' + reference;
+                    this.setAttribute('aria-label', 'Reference number ' + reference + ' — select to copy');
+                }, 1800);
+            } catch (_) {
+                window.prompt('Copy your Knock reference number:', reference);
+            }
+        });
+
+        syncOtherPosition();
+        updateFee();
+        restoreDraft();
     </script>
 </body>
 </html>
