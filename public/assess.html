@@ -45,7 +45,7 @@
 
         /* ── Star Rating ────────────────────────── */
         .star-rating { display: flex; gap: 0.3rem; align-items: center; margin-bottom: 0.5rem; }
-        .star { width: 36px; height: 36px; cursor: pointer; border: 2px solid #ddd; border-radius: 6px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; transition: all 0.15s; color: #ccc; user-select: none; }
+        .star { width: 36px; height: 36px; cursor: pointer; border: 2px solid #ddd; border-radius: 6px; background: #fff; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 1.1rem; transition: all 0.15s; color: #ccc; user-select: none; }
         .star:hover { border-color: #b8860b; }
         .star.active { background: #b8860b; border-color: #b8860b; color: #fff; }
         .star-label { margin-left: 0.7rem; font-size: 0.82rem; color: #888; min-width: 200px; }
@@ -75,7 +75,14 @@
         .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
         .btn-skip { background: #f0f0f0; color: #666; }
         .btn-skip:hover { background: #e5e5e5; }
+        .btn-skip:disabled { color: #aaa; cursor: not-allowed; }
 
+        .save-error { display: none; margin-top: 1rem; padding: 0.75rem 0.9rem; border: 1px solid #c0392b; border-radius: 6px; background: #fff6f5; color: #7f241a; font-size: 0.84rem; line-height: 1.45; }
+        .save-error:focus { outline: 3px solid rgba(192, 57, 43, 0.22); outline-offset: 2px; }
+        .draft-status { min-height: 1.1rem; margin-top: 0.45rem; color: #666; font-size: 0.78rem; }
+        .retry-btn { margin-top: 1rem; padding: 0.55rem 1rem; border: 1px solid #b8860b; border-radius: 5px; background: #fff; color: #8b6914; font: inherit; font-weight: 700; cursor: pointer; }
+
+        button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid rgba(184, 134, 11, 0.28); outline-offset: 2px; }
         /* ── Toast ──────────────────────────────── */
         .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; padding: 0.6rem 1.2rem; border-radius: 6px; font-size: 0.85rem; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 100; }
         .toast.show { opacity: 1; }
@@ -92,18 +99,18 @@
 
 <header>
     <a href="/" class="brand">KNOCK</a>
-    <div class="progress" id="progressText">Loading...</div>
+    <div class="progress" id="progressText" role="status" aria-live="polite" aria-atomic="true">Loading...</div>
 </header>
 
 <div class="filters">
-    <label>Filter</label>
+    <label for="filterSelect">Filter</label>
     <select id="filterSelect">
         <option value="unrated_hos">Unrated HOS only</option>
         <option value="unrated_all">Unrated (all roles)</option>
         <option value="hos">All HOS</option>
         <option value="all">Everyone</option>
     </select>
-    <label>Sort</label>
+    <label for="sortSelect">Sort</label>
     <select id="sortSelect">
         <option value="alpha">A &rarr; Z</option>
         <option value="completeness">Data completeness</option>
@@ -124,6 +131,7 @@
     <div id="emptyState" class="empty-state" style="display:none;">
         <h3>All done!</h3>
         <p>No more candidates matching this filter. Switch filters to continue.</p>
+        <button class="retry-btn" id="btnRetry" type="button" style="display:none;">Try again</button>
     </div>
 
     <div id="assessmentUI" style="display:none;">
@@ -134,26 +142,26 @@
             <div class="candidate-meta" id="candidateMeta"></div>
             <div class="tag-row" id="candidateTags"></div>
             <div class="completeness-bar" id="completenessBar">
-                <div class="label">Data completeness</div>
-                <div class="bar-track"><div class="bar-fill" id="barFill"></div></div>
+                <div class="label" id="completenessLabel">Data completeness</div>
+                <div class="bar-track" role="progressbar" aria-labelledby="completenessLabel" aria-valuemin="0" aria-valuemax="100"><div class="bar-fill" id="barFill"></div></div>
             </div>
         </div>
 
         <!-- Knock Rating -->
-        <div class="section-title">Knock Rating</div>
-        <div class="star-rating" id="starRating">
-            <div class="star" data-val="1">1</div>
-            <div class="star" data-val="2">2</div>
-            <div class="star" data-val="3">3</div>
-            <div class="star" data-val="4">4</div>
-            <div class="star" data-val="5">5</div>
+        <h3 class="section-title" id="ratingTitle">Knock Rating</h3>
+        <div class="star-rating" id="starRating" role="radiogroup" aria-labelledby="ratingTitle" aria-describedby="starLabel">
+            <button class="star" type="button" role="radio" aria-checked="false" data-val="1" aria-label="1 — Not a fit for our network">1</button>
+            <button class="star" type="button" role="radio" aria-checked="false" data-val="2" aria-label="2 — Marginal, keep on file">2</button>
+            <button class="star" type="button" role="radio" aria-checked="false" data-val="3" aria-label="3 — Solid candidate">3</button>
+            <button class="star" type="button" role="radio" aria-checked="false" data-val="4" aria-label="4 — Strong candidate">4</button>
+            <button class="star" type="button" role="radio" aria-checked="false" data-val="5" aria-label="5 — Top tier">5</button>
             <div class="star-label" id="starLabel">Click or press 1-5</div>
         </div>
 
         <!-- Cultural Fit Tags -->
-        <div class="section-title">Cultural Fit</div>
+        <h3 class="section-title" id="culturalFitTitle">Cultural Fit</h3>
         <div class="tag-sublabel">School environment alignment</div>
-        <div class="tag-group" id="culturalFitTags" data-field="cultural_fit_tags">
+        <div class="tag-group" id="culturalFitTags" data-field="cultural_fit_tags" aria-labelledby="culturalFitTitle">
             <button class="tag-btn" data-val="progressive">progressive</button>
             <button class="tag-btn" data-val="traditional">traditional</button>
             <button class="tag-btn" data-val="classical">classical</button>
@@ -172,8 +180,8 @@
         </div>
 
         <!-- Leadership Style -->
-        <div class="section-title">Leadership Style</div>
-        <div class="tag-group" id="leadershipStyleTags" data-field="leadership_style">
+        <h3 class="section-title" id="leadershipStyleTitle">Leadership Style</h3>
+        <div class="tag-group" id="leadershipStyleTags" data-field="leadership_style" aria-labelledby="leadershipStyleTitle">
             <button class="tag-btn" data-val="collaborative">collaborative</button>
             <button class="tag-btn" data-val="visionary">visionary</button>
             <button class="tag-btn" data-val="transformational">transformational</button>
@@ -184,8 +192,8 @@
         </div>
 
         <!-- Specializations -->
-        <div class="section-title">Specializations</div>
-        <div class="tag-group" id="specializationTags" data-field="specializations">
+        <h3 class="section-title" id="specializationTitle">Specializations</h3>
+        <div class="tag-group" id="specializationTags" data-field="specializations" aria-labelledby="specializationTitle">
             <button class="tag-btn" data-val="fundraising">fundraising</button>
             <button class="tag-btn" data-val="enrollment_management">enrollment mgmt</button>
             <button class="tag-btn" data-val="dei">DEI</button>
@@ -201,10 +209,10 @@
         </div>
 
         <!-- Dropdowns Row -->
-        <div class="section-title">Placement Fit</div>
+        <h3 class="section-title">Placement Fit</h3>
         <div class="row">
             <div class="field">
-                <label>Ideal Next Role</label>
+                <label for="idealNextRole">Ideal Next Role</label>
                 <select id="idealNextRole">
                     <option value="">-- select --</option>
                     <option value="larger_hos">Larger HOS role</option>
@@ -216,7 +224,7 @@
                 </select>
             </div>
             <div class="field">
-                <label>Transition Readiness</label>
+                <label for="transitionReadiness">Transition Readiness</label>
                 <select id="transitionReadiness">
                     <option value="">-- select --</option>
                     <option value="ready_now">Ready now</option>
@@ -229,25 +237,29 @@
 
         <!-- Notes -->
         <div class="field">
-            <label>Quick Notes</label>
+            <label for="quickNotes">Quick Notes</label>
             <textarea id="quickNotes" placeholder="Anything notable about this candidate..."></textarea>
         </div>
+
+        <p class="draft-status" id="draftStatus" role="status" aria-live="polite"></p>
 
         <!-- Actions -->
         <div class="actions">
             <button class="btn btn-skip" id="btnSkip" type="button">Skip &rarr;</button>
             <button class="btn btn-primary" id="btnSave" type="button">Save &amp; Next</button>
         </div>
+        <div class="save-error" id="saveError" role="alert" aria-live="assertive" aria-atomic="true" tabindex="-1"></div>
     </div>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 (function () {
     'use strict';
 
     const API = 'https://api.askknock.com';
+    const DRAFT_PREFIX = 'knock.assess.draft.';
 
     // ── State ──────────────────────────────────────────
     let currentPerson = null;
@@ -255,6 +267,9 @@
     let totalRemaining = 0;
     let totalMatching = 0;
     let saving = false;
+    let ratedThisSession = 0;
+    let candidateRequest = 0;
+    let draftEnabled = false;
 
     // ── DOM Refs ───────────────────────────────────────
     const $loading     = document.getElementById('loadingState');
@@ -265,15 +280,19 @@
     const $meta        = document.getElementById('candidateMeta');
     const $tags        = document.getElementById('candidateTags');
     const $barFill     = document.getElementById('barFill');
+    const $barTrack    = document.querySelector('.bar-track[role="progressbar"]');
     const $starLabel   = document.getElementById('starLabel');
     const $idealRole   = document.getElementById('idealNextRole');
     const $transition  = document.getElementById('transitionReadiness');
     const $notes       = document.getElementById('quickNotes');
     const $btnSave     = document.getElementById('btnSave');
     const $btnSkip     = document.getElementById('btnSkip');
+    const $btnRetry    = document.getElementById('btnRetry');
     const $filter      = document.getElementById('filterSelect');
     const $sort        = document.getElementById('sortSelect');
     const $toast       = document.getElementById('toast');
+    const $draftStatus = document.getElementById('draftStatus');
+    const $saveError   = document.getElementById('saveError');
 
     const starLabels = {
         1: 'Not a fit for our network',
@@ -290,19 +309,29 @@
     stars.forEach(s => {
         s.addEventListener('click', () => setRating(parseInt(s.dataset.val)));
     });
+    stars.forEach((star, index) => { star.tabIndex = index === 0 ? 0 : -1; });
 
     function setRating(n) {
         selectedRating = n;
         stars.forEach(s => {
-            s.classList.toggle('active', parseInt(s.dataset.val) <= n);
+            const value = parseInt(s.dataset.val);
+            s.classList.toggle('active', value <= n);
+            s.setAttribute('aria-checked', String(value === n));
+            s.tabIndex = value === n ? 0 : -1;
         });
         $starLabel.textContent = starLabels[n] || '';
+        saveDraft();
     }
 
     // ── Tag Buttons ────────────────────────────────────
     document.querySelectorAll('.tag-group').forEach(group => {
         group.querySelectorAll('.tag-btn').forEach(btn => {
-            btn.addEventListener('click', () => btn.classList.toggle('selected'));
+            btn.setAttribute('aria-pressed', 'false');
+            btn.addEventListener('click', () => {
+                const selected = btn.classList.toggle('selected');
+                btn.setAttribute('aria-pressed', String(selected));
+                saveDraft();
+            });
         });
     });
 
@@ -313,12 +342,88 @@
 
     function clearForm() {
         selectedRating = 0;
-        stars.forEach(s => s.classList.remove('active'));
+        stars.forEach(s => {
+            s.classList.remove('active');
+            s.setAttribute('aria-checked', 'false');
+            s.tabIndex = parseInt(s.dataset.val) === 1 ? 0 : -1;
+        });
         $starLabel.textContent = 'Click or press 1-5';
-        document.querySelectorAll('.tag-btn').forEach(b => b.classList.remove('selected'));
+        document.querySelectorAll('.tag-btn').forEach(b => {
+            b.classList.remove('selected');
+            b.setAttribute('aria-pressed', 'false');
+        });
         $idealRole.value = '';
         $transition.value = '';
         $notes.value = '';
+        $draftStatus.textContent = '';
+        hideSaveError();
+    }
+
+    function draftKey(personId) {
+        return DRAFT_PREFIX + personId;
+    }
+
+    function assessmentData() {
+        return {
+            rating: selectedRating,
+            cultural_fit_tags: getSelectedTags('culturalFitTags'),
+            leadership_style: getSelectedTags('leadershipStyleTags'),
+            specializations: getSelectedTags('specializationTags'),
+            ideal_next_role: $idealRole.value,
+            transition_readiness: $transition.value,
+            notes: $notes.value
+        };
+    }
+
+    function saveDraft() {
+        if (!currentPerson || !draftEnabled) return;
+        try {
+            sessionStorage.setItem(draftKey(currentPerson.id), JSON.stringify(assessmentData()));
+        } catch (_) {}
+    }
+
+    function restoreDraft(person) {
+        let draft = null;
+        try { draft = JSON.parse(sessionStorage.getItem(draftKey(person.id)) || 'null'); } catch (_) {}
+        if (!draft || typeof draft !== 'object') return;
+
+        if (Number.isInteger(draft.rating) && draft.rating >= 1 && draft.rating <= 5) {
+            setRating(draft.rating);
+        }
+        [
+            ['culturalFitTags', draft.cultural_fit_tags],
+            ['leadershipStyleTags', draft.leadership_style],
+            ['specializationTags', draft.specializations]
+        ].forEach(([groupId, values]) => {
+            if (!Array.isArray(values)) return;
+            values.forEach(value => {
+                const btn = Array.from(document.querySelectorAll('#' + groupId + ' .tag-btn'))
+                    .find(button => button.dataset.val === String(value));
+                if (btn) {
+                    btn.classList.add('selected');
+                    btn.setAttribute('aria-pressed', 'true');
+                }
+            });
+        });
+        if (typeof draft.ideal_next_role === 'string') $idealRole.value = draft.ideal_next_role;
+        if (typeof draft.transition_readiness === 'string') $transition.value = draft.transition_readiness;
+        if (typeof draft.notes === 'string') $notes.value = draft.notes;
+        $draftStatus.textContent = 'Your in-progress assessment was restored for this candidate.';
+    }
+
+    function clearDraft(personId) {
+        try { sessionStorage.removeItem(draftKey(personId)); } catch (_) {}
+    }
+
+    function showSaveError(message) {
+        $saveError.textContent = message;
+        $saveError.style.display = 'block';
+        $saveError.focus();
+    }
+
+    function hideSaveError() {
+        $saveError.textContent = '';
+        $saveError.style.display = 'none';
     }
 
     function prePopulateFromPerson(person) {
@@ -327,19 +432,19 @@
         if (person.cultural_fit_tags && person.cultural_fit_tags.length) {
             person.cultural_fit_tags.forEach(t => {
                 const btn = document.querySelector('#culturalFitTags .tag-btn[data-val="' + t + '"]');
-                if (btn) btn.classList.add('selected');
+                if (btn) { btn.classList.add('selected'); btn.setAttribute('aria-pressed', 'true'); }
             });
         }
         if (person.leadership_style && person.leadership_style.length) {
             person.leadership_style.forEach(t => {
                 const btn = document.querySelector('#leadershipStyleTags .tag-btn[data-val="' + t + '"]');
-                if (btn) btn.classList.add('selected');
+                if (btn) { btn.classList.add('selected'); btn.setAttribute('aria-pressed', 'true'); }
             });
         }
         if (person.specializations && person.specializations.length) {
             person.specializations.forEach(t => {
                 const btn = document.querySelector('#specializationTags .tag-btn[data-val="' + t + '"]');
-                if (btn) btn.classList.add('selected');
+                if (btn) { btn.classList.add('selected'); btn.setAttribute('aria-pressed', 'true'); }
             });
         }
         if (person.ideal_next_role) $idealRole.value = person.ideal_next_role;
@@ -374,15 +479,21 @@
 
     // ── Fetch Next Candidate ───────────────────────────
     async function fetchCandidate() {
+        const requestId = ++candidateRequest;
+        draftEnabled = false;
         $loading.style.display = '';
         $empty.style.display = 'none';
         $ui.style.display = 'none';
+        $btnRetry.style.display = 'none';
+        $empty.querySelector('h3').textContent = 'All done!';
+        $empty.querySelector('p').textContent = 'No more candidates matching this filter. Switch filters to continue.';
 
         try {
             const qs = buildQuery();
             const resp = await fetch(API + '/api/v1/people?' + qs);
             if (!resp.ok) throw new Error('API error: ' + resp.status);
             const json = await resp.json();
+            if (requestId !== candidateRequest) return;
 
             totalMatching = json.pagination.total;
             totalRemaining = totalMatching - currentOffset;
@@ -390,25 +501,39 @@
             if (!json.data || json.data.length === 0) {
                 $loading.style.display = 'none';
                 $empty.style.display = '';
-                $progress.innerHTML = '<strong>0</strong> remaining';
+                setProgress(0, 0);
                 return;
             }
 
             currentPerson = json.data[0];
             clearForm();
             prePopulateFromPerson(currentPerson);
+            restoreDraft(currentPerson);
+            draftEnabled = true;
             renderCandidate(currentPerson);
 
             $loading.style.display = 'none';
             $ui.style.display = '';
-            $progress.innerHTML = '<strong>' + totalRemaining + '</strong> remaining of ' + totalMatching;
+            setProgress(totalRemaining, totalMatching);
 
         } catch (err) {
+            if (requestId !== candidateRequest) return;
             $loading.style.display = 'none';
             $empty.style.display = '';
             $empty.querySelector('h3').textContent = 'Error';
-            $empty.querySelector('p').textContent = err.message;
+            $empty.querySelector('p').textContent = 'Candidates could not be loaded. Your current assessment draft is still saved in this tab.';
+            $btnRetry.style.display = '';
         }
+    }
+
+    function setProgress(remaining, total) {
+        const suffix = ratedThisSession === 1
+            ? ' · 1 rated this session'
+            : ratedThisSession > 1 ? ' · ' + ratedThisSession + ' rated this session' : '';
+        $progress.replaceChildren();
+        const strong = document.createElement('strong');
+        strong.textContent = String(remaining);
+        $progress.append(strong, document.createTextNode(' remaining' + (total ? ' of ' + total : '') + suffix));
     }
 
     // ── Render Candidate ───────────────────────────────
@@ -460,33 +585,38 @@
         else if (score >= 40) barColor = '#f39c12';
         $barFill.style.background = barColor;
         document.querySelector('.completeness-bar .label').textContent = 'Data completeness: ' + score + '%';
+        $barTrack.setAttribute('aria-valuenow', String(score));
+        $barTrack.setAttribute('aria-valuetext', score + '% complete');
     }
 
     // ── Save Assessment ────────────────────────────────
     async function saveAssessment() {
         if (!currentPerson || saving) return;
         if (selectedRating === 0) {
-            showToast('Please select a rating (1-5)');
+            showSaveError('Select a Knock rating from 1 to 5 before saving. Your other edits are preserved.');
+            stars[0].focus();
             return;
         }
 
+        hideSaveError();
         saving = true;
-        $btnSave.disabled = true;
+        setInteractionLocked(true);
         $btnSave.textContent = 'Saving...';
+        const person = currentPerson;
+        const rating = selectedRating;
 
         const payload = {
-            knock_rating: selectedRating,
+            knock_rating: rating,
             cultural_fit_tags: getSelectedTags('culturalFitTags'),
             leadership_style: getSelectedTags('leadershipStyleTags'),
             specializations: getSelectedTags('specializationTags'),
+            ideal_next_role: $idealRole.value,
+            transition_readiness: $transition.value,
+            notes: $notes.value.trim(),
         };
 
-        if ($idealRole.value) payload.ideal_next_role = $idealRole.value;
-        if ($transition.value) payload.transition_readiness = $transition.value;
-        if ($notes.value.trim()) payload.notes = $notes.value.trim();
-
         try {
-            const resp = await fetch(API + '/api/v1/people/' + currentPerson.id, {
+            const resp = await fetch(API + '/api/v1/people/' + person.id, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
@@ -496,7 +626,9 @@
                 throw new Error(err.error || 'Save failed: ' + resp.status);
             }
 
-            showToast('Saved: ' + currentPerson.full_name + ' = ' + selectedRating + ' stars');
+            clearDraft(person.id);
+            ratedThisSession++;
+            showToast('Saved: ' + person.full_name + ' = ' + rating + ' stars');
 
             // For unrated filters, don't advance offset since the list shifted.
             // For rated filters, advance to next page.
@@ -507,16 +639,30 @@
 
             fetchCandidate();
         } catch (err) {
-            showToast('Error: ' + err.message);
+            saveDraft();
+            showSaveError('Could not save ' + person.full_name + '. Your assessment is preserved in this tab; choose Save & Next to retry.');
         } finally {
             saving = false;
-            $btnSave.disabled = false;
+            setInteractionLocked(false);
             $btnSave.textContent = 'Save & Next';
         }
     }
 
+    function setInteractionLocked(locked) {
+        $btnSave.disabled = locked;
+        $btnSkip.disabled = locked;
+        $filter.disabled = locked;
+        $sort.disabled = locked;
+        stars.forEach(star => { star.disabled = locked; });
+        document.querySelectorAll('.tag-btn').forEach(button => { button.disabled = locked; });
+        $idealRole.disabled = locked;
+        $transition.disabled = locked;
+        $notes.disabled = locked;
+    }
+
     // ── Skip ───────────────────────────────────────────
     function skipCandidate() {
+        if (saving) return;
         currentOffset++;
         fetchCandidate();
     }
@@ -541,14 +687,17 @@
     // ── Event Listeners ────────────────────────────────
     $btnSave.addEventListener('click', saveAssessment);
     $btnSkip.addEventListener('click', skipCandidate);
+    $btnRetry.addEventListener('click', fetchCandidate);
 
     $filter.addEventListener('change', () => { currentOffset = 0; fetchCandidate(); });
     $sort.addEventListener('change', () => { currentOffset = 0; fetchCandidate(); });
+    [$idealRole, $transition, $notes].forEach(control => control.addEventListener('input', saveDraft));
+    window.addEventListener('pagehide', saveDraft);
 
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
-        // Don't capture when typing in textarea
-        if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+        // Leave native keyboard behavior intact while a control is in use.
+        if (e.defaultPrevented || e.target.matches('textarea, input, select, button, a')) return;
 
         if (e.key >= '1' && e.key <= '5') {
             e.preventDefault();
@@ -560,6 +709,18 @@
             e.preventDefault();
             skipCandidate();
         }
+    });
+
+    document.getElementById('starRating').addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        let rating = selectedRating || 1;
+        if (e.key === 'ArrowLeft') rating = Math.max(1, rating - 1);
+        if (e.key === 'ArrowRight') rating = Math.min(5, rating + 1);
+        if (e.key === 'Home') rating = 1;
+        if (e.key === 'End') rating = 5;
+        setRating(rating);
+        stars[rating - 1].focus();
     });
 
     // ── Init ───────────────────────────────────────────
