@@ -1,7 +1,7 @@
 # Knock - Product Requirements Document (PRD)
 
-**Version**: 1.16
-**Date**: 2026-08-12
+**Version**: 1.17
+**Date**: 2026-08-13
 **Status**: Draft
 **Domain**: askknock.com
 
@@ -1859,6 +1859,8 @@ closed_no_fill → re-opened as new search (with credit)
 - **Start Search (`/start-search`)**: Public inquiry form and the first client-status handoff. Required fields are programmatically labelled and invalid controls are focused/marked; semantic section headings, browser autofill metadata, an announced fixed-fee preview, and a dynamically required “Other Executive Position” detail keep the visible form and submitted payload aligned. In-progress values are debounced into tab-scoped `sessionStorage` and announced when restored after a refresh, then cleared after a successful response. API/network errors preserve the populated form, focus an assertive recovery message, and expose a prefilled email fallback without automatically navigating away. On success, the focused dialog exposes a copyable, announced reference number and links to the canonical `status_url`; the captured email is written directly to the reference-scoped `knock.status.email.<REFERENCE>` key so that first status-page visit can verify and render zero-click without using the deprecated global credential.
 - **Status (`/status`)**: Client search-status lookup. Verifies the visitor by reference number (KNK-YYYY-NNN, returned at intake) plus the email captured on the intake form, then renders a redacted progress view: position, school, current phase (1–8) with a one-line plain-English explainer, candidates identified, candidates presented to committee, currently interviewing, last-update date, days-in-phase pacing (with a `phase_duration_typical` benchmark like "typically 14–28 days"), an `is_stalled` pacing flag, a 7-day activity-velocity count, and a five-row activity timeline drawn from a redacted whitelist of `search_activities` types. The browser tab title is rewritten to `<ref> · <phase> | Knock` on load so pinned tabs stay legible. Auth-exempt at the API layer (`POST /api/v1/searches/status`); on any mismatch returns 404 without disclosing existence; the response carries `Cache-Control: no-store, private` on every response shape including 404 so personalized data never sits in shared caches and a leaked cache entry cannot disclose the verified/unverified status of a (ref, email) pair. The intake success screen deep-links here as `?ref=KNK-YYYY-NNN` so new clients land prefilled. Every server-side `status` change (via `PATCH /api/v1/searches/:id`) auto-writes a `status_change` row, so the timeline self-populates as the pipeline advances. Per-search local high-water marks make return visits explicit: the page announces either the number of newer timeline entries or that the client is all caught up. Remembered verification emails are stored per reference so one committee's deep link cannot auto-submit another search's address. Manual and background refreshes preserve the last-known card through transient failures, deduplicate overlapping requests, and announce manual success without turning the continuously changing freshness timestamp into a noisy live region. The lookup form programmatically associates its labels, announces and focuses async failures, hides decorative control glyphs from assistive technology, and announces successful reference-number copies. Native share cancellation is respected without a surprise clipboard write. This is the primary surface in the **stickiness strategy** — clients return to a Knock-controlled page throughout the 10–16-week engagement instead of waiting for an email.
 
+**Client status reminders**: `scripts/status_reminders.py` converts new client-visible `search_activities` rows (`status_change`, `candidate_added`, `presentation_sent`, `interview_scheduled`, `client_meeting`) into concise plain-text emails that return the recipient to the exact canonical `status_url`. The worker calls the verified status endpoint for phase, progress, next-milestone, and activity wording, and never includes candidate identity, internal notes, or raw activity descriptions. Existing activity metadata holds an atomic claim, attempt count, failure timestamp, and sent timestamp, making concurrent/rerun delivery duplicate-safe without a new migration; claims become retryable after 30 minutes. The CLI is dry-run by default, requires `--send`, caps batches at 100 and historical lookback at seven days, uses a deterministic per-activity Message-ID, isolates per-row failures, and logs no recipient address or email body. The production wrapper runs bounded values from environment configuration. Code shipped in v1.17; production cron activation remains pending until the deploy path is repaired or a manual server deployment is completed.
+
 ---
 
 ## 13. CI/CD Pipeline
@@ -2040,6 +2042,7 @@ POST   /api/v1/sync/linkedin              # Trigger LinkedIn import
 
 ```cron
 # /etc/cron.d/knock
+*/5 * * * *   deploy  /opt/knock/scripts/run-status-reminders.sh >> /opt/knock/logs/status-reminders.log 2>&1
 0 2 * * *     deploy  /opt/knock/scripts/backup-postgres.sh
 0 3 * * *     deploy  /opt/knock/scripts/rebuild-redis-cache.sh
 0 6 * * *     deploy  /opt/knock/scripts/check-job-boards.sh
@@ -2158,7 +2161,8 @@ Telegram (alert channel)
 - [x] Multi-search remembered credentials + resilient, deduplicated refresh + quiet freshness announcements + cancellation-safe sharing (shipped 2026-08-10)
 - [x] Resilient intake completion + accessible validation/recovery + reference-scoped zero-click status handoff (shipped 2026-08-11)
 - [x] Resilient internal candidate-assessment queue + save-race prevention + accessible rating controls + session momentum (shipped 2026-08-12)
-- [ ] Status-change email reminders (reuse `status_url` from intake response so the link is canonical)
+- [x] Duplicate-safe status reminder worker with canonical status copy/link, five public activity branches, bounded dry-run/send controls, and failure-isolated retries (code shipped 2026-08-13)
+- [ ] Activate status-change email reminders in production after repairing deploy credentials or completing a manual deploy + cron install
 - [ ] Janet writes `search_activities` rows on every advancement so the "Latest update" card and timeline stay fresh
 - [ ] Authenticated client portal v1 — named-finalist cards, redacted committee notes, client reactions
 - [ ] Candidate self-service features
@@ -2411,6 +2415,18 @@ GRAFANA_ADMIN_PASSWORD=
 NODE_ENV=production
 API_PORT=4000
 LOG_LEVEL=info
+
+# Client status reminders
+DATABASE_URL=postgresql://knock_admin:CHANGE_ME@127.0.0.1:5432/knock
+API_URL=http://127.0.0.1:4000
+SMTP_HOST=127.0.0.1
+SMTP_PORT=25
+FROM_EMAIL=janet@askknock.com
+FROM_NAME="Janet at Knock"
+STATUS_REMINDER_BATCH_LIMIT=20
+STATUS_REMINDER_LOOKBACK_HOURS=24
+STATUS_REMINDER_API_TIMEOUT_SECONDS=10
+SMTP_TIMEOUT_SECONDS=10
 ```
 
 ---
@@ -2436,6 +2452,7 @@ LOG_LEVEL=info
 | 1.14 | 2026-08-10 | Knock Team | Status-page v1.68 (stickiness + resilience + a11y + hygiene): verified emails are remembered per search reference (with a legacy-key bridge), so multi-search clients get the right zero-click deep link; manual refresh, polling, and visible-tab resume share an in-flight guard, preserve the last-known card on transient failures, and keep background errors from stealing focus; the 15-second freshness ticker is no longer a live region and successful manual refresh has a dedicated one-shot announcement; native Share cancellation no longer falls through to clipboard copy, while repeat copy feedback uses one reset timer |
 | 1.15 | 2026-08-11 | Knock Team | Intake v1.1 (conversion + stickiness + resilience + a11y): tab-scoped draft recovery preserves a partially completed inquiry through refresh and clears it on success; labelled/semantic fields, browser autofill hints, focused invalid controls, announced fee changes, and a truly required dynamic “Other” position align the UI with its payload; API/network failures preserve the form and present a focused retry plus explicit prefilled-email fallback instead of forced navigation; the focused success dialog makes the reference copyable and seeds the exact reference-scoped email key used by `/status`, making the canonical first status visit zero-click without reviving the deprecated global credential |
 | 1.16 | 2026-08-12 | Knock Team | Assess v1.1 (candidate quality + resilience + correctness + a11y): per-candidate tab-scoped drafts restore interrupted work and clear after confirmed saves; save-time snapshots and locked controls prevent skip/filter races and stale reads; load/save failures offer retryable, focused recovery while cleared optional values now persist; semantic keyboard-operable ratings, pressed tag states, associated labels, announced completeness/save state, control-safe shortcuts, and a per-session rating count reduce friction on the roadmap's top data-quality priority |
+| 1.17 | 2026-08-13 | Knock Team | Status reminders v1 (stickiness + correctness + resilience + safety): a bounded dry-run-by-default worker now turns the five redacted public activity types into canonical status emails; exact status links, phase/progress/next-milestone context, and activity labels come from the verified status response; atomic activity-metadata claims, stale-claim recovery, sent markers, deterministic Message-IDs, per-row failure isolation, non-sensitive logs, conservative lookback/batch caps, a production wrapper, and nine focused tests make unattended delivery safe without a new migration. Production cron activation remains pending behind the known deploy-path blocker |
 
 ---
 

@@ -1,7 +1,7 @@
 # CLAUDE.md — Knock Executive Search Platform
 
 > Complete system documentation for AI agents working on this codebase.
-> Last updated: 2026-08-12
+> Last updated: 2026-08-13
 
 ---
 
@@ -501,6 +501,7 @@ ssh deploy@157.245.246.123  # deploy user (docker group)
 | Schedule | Job | What |
 |----------|-----|------|
 | `*/5 * * * *` | check-email-cron.sh | Check janet@askknock.com inbox |
+| `*/5 * * * *` | run-status-reminders.sh | Send bounded, duplicate-safe client activity reminders |
 | `*/20 * * * *` | run-session-digest.sh | Capture Telegram → memory |
 | `0 3 * * *` | qmd embed | Re-embed memory for semantic search |
 | `0 3 * * *` | refresh-mail-certs.sh | TLS cert refresh |
@@ -542,7 +543,7 @@ knock/
 │   ├── assess.html             # Candidate rating tool
 │   ├── site.webmanifest        # PWA manifest for status page (Add to Home Screen)
 │   └── knock-logo.svg          # Lion door-knocker logo
-├── scripts/                    # 24 operational scripts
+├── scripts/                    # 27 operational scripts
 │   ├── enrich-*.sql            # SQL enrichment pipeline (5 scripts)
 │   ├── llm-enrich.py           # Claude-powered bio extraction
 │   ├── llm-board-scrape.py     # LLM board member extraction
@@ -553,6 +554,9 @@ knock/
 │   ├── daily-digest.py         # Morning briefing
 │   ├── weekly-report.py        # Pipeline report
 │   ├── check-followups.py      # Follow-up reminders
+│   ├── status_reminders.py     # Client activity → canonical status email worker (dry-run by default)
+│   ├── test_status_reminders.py # Focused reminder copy/state tests
+│   ├── run-status-reminders.sh # Bounded production cron wrapper
 │   ├── notify-telegram.py      # Telegram notification helper
 │   └── run-*.sh                # Cron wrappers
 ├── services/
@@ -617,6 +621,12 @@ knock/
 
 ### Stickiness Strategy
 The 10–16-week search engagement is the key window. Each touchpoint that gives the client a reason to come back to a Knock-controlled surface (vs. waiting for an email) deepens habituation and reduces shop-around risk. Priorities are ordered to maximize return-visits per active search.
+
+### Recently Shipped (2026-08-13)
+- **Every new public activity can now pull the client back to Knock (status reminders v1 stickiness)** — `status_reminders.py` turns real phase transitions, sourced candidates, presentations, committee interviews, and client meetings into distinct transactional emails. It never reads candidate identity or internal notes; copy, phase context, progress, next milestone, activity wording, and the exact deep link all come from the verified canonical status response.
+- **Reminder reruns and overlapping workers are duplicate-safe (status reminders v1 correctness)** — each activity is atomically claimed inside its existing `metadata.client_reminder` object, stamped sent only after SMTP accepts it, skipped if another worker holds it, and recoverable after a stale 30-minute claim. A deterministic per-activity Message-ID gives retries a stable identity without adding a migration or maintaining a second queue.
+- **One bad activity cannot stall the client-update queue (status reminders v1 resilience)** — failed status lookups or SMTP sends release their claim for the next run, record only non-sensitive timestamps/attempt counts, and do not block later activities. Claim-release failures are isolated too, while logs carry only activity/search identifiers, type, and exception class — never recipient addresses, bodies, or customer data.
+- **Production sends are deliberately bounded and opt-in (status reminders v1 safety)** — the Python entrypoint is dry-run by default, `--send` is explicit, batches are capped at 100, historical lookback is capped at seven days and defaults to 24 hours, and the production wrapper supplies conservative environment-controlled bounds. Nine focused tests cover all five copy branches, canonical-link reuse, dry-run behavior, duplicate suppression, failure continuation, safety headers, and argument caps. Repository code is ready; production cron activation still depends on the existing broken deploy path/manual server step.
 
 ### Recently Shipped (2026-08-12)
 - **Candidate assessments survive interruptions without becoming a durable browser profile (assess v1.1 quality + privacy)** — edits are saved per candidate in the current tab's `sessionStorage`, restored with an announced message after refresh or a return to that candidate, and cleared only after the API confirms the save. Closing the tab retires the drafts.
@@ -982,6 +992,8 @@ The 10–16-week search engagement is the key window. Each touchpoint that gives
 - **Status-page polish: paused phases stop showing "Step 0 of 8"** — `on_hold` and unknown statuses come back from the API with `phase_step === 0`. The previous render still drew a stub progress bar (clamped to 4%) and printed "Step 0 of 8", which read like a bug. The status page now hides the progress track and step counter when `phase_step === 0`, letting the phase label + explainer ("Search paused. Reach out to Janet…") carry the state on its own. Surgical UI fix that improves how the page reads in the exact moment a client is most likely to revisit (after a pause).
 
 ### Immediate Priority
+> Status-reminder worker code shipped on 2026-08-13. Item 4 remains Current until the broken deploy path is repaired or the repository is manually deployed and `run-status-reminders.sh` is installed on the production cron; no live client email was sent by this local run.
+
 1. **Dan rates candidates** via /assess tool — the v1.1 workflow now preserves interrupted work, prevents save/navigation races, exposes retryable failures, and counts session progress; continue rating until `knock_rating` coverage is high enough for matching to distinguish quality
 2. **Alternative email pattern testing** — flast, firstlast for the 1,484 schools where first.last was rejected
 3. **Board member email enrichment** — once board emails exist, the board-segment newsletter lists will populate
