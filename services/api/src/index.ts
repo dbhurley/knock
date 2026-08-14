@@ -16,7 +16,9 @@ import signalRoutes from './routes/signals.js';
 import statsRoutes from './routes/stats.js';
 import intakeRoutes from './routes/intake.js';
 
-const PORT = parseInt(process.env.PORT ?? '3000', 10);
+// PORT is the one runtime port contract used by the app, image, Compose, and
+// deploy health gate. Keep it overridable for direct/platform-managed runs.
+const PORT = parseInt(process.env.PORT ?? '4000', 10);
 const HOST = process.env.HOST ?? '0.0.0.0';
 
 async function main(): Promise<void> {

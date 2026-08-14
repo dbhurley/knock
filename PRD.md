@@ -1,7 +1,7 @@
 # Knock - Product Requirements Document (PRD)
 
-**Version**: 1.17
-**Date**: 2026-08-13
+**Version**: 1.18
+**Date**: 2026-08-14
 **Status**: Draft
 **Domain**: askknock.com
 
@@ -1930,11 +1930,13 @@ jobs:
             git pull origin main
             docker compose build
             docker compose up -d
-            docker compose exec -T app npm run db:migrate
+            # Migrations remain manual until a migration ledger exists.
             sleep 5
-            curl -f http://localhost:3000/health || exit 1
+            curl -f http://localhost:4000/health || exit 1
             echo "Deploy successful"
 ```
+
+The API runtime uses one port contract. The application reads `PORT` and defaults to 4000. Docker Compose sets `PORT`, publishes `127.0.0.1:4000:4000`, and probes `/health` on 4000. The image also exposes and probes 4000. Direct and platform-managed runs can override `PORT`. A focused contract test runs on every `npm test` call and fails if the application, image, Compose service, or deploy probe drifts. Automatic migrations remain disabled until a migration ledger can prove which non-idempotent files have already run.
 
 ---
 
@@ -2162,6 +2164,7 @@ Telegram (alert channel)
 - [x] Resilient intake completion + accessible validation/recovery + reference-scoped zero-click status handoff (shipped 2026-08-11)
 - [x] Resilient internal candidate-assessment queue + save-race prevention + accessible rating controls + session momentum (shipped 2026-08-12)
 - [x] Duplicate-safe status reminder worker with canonical status copy/link, five public activity branches, bounded dry-run/send controls, and failure-isolated retries (code shipped 2026-08-13)
+- [x] Canonical API port contract across the application, image, Compose service, and deploy health gate, with an always-on drift test (shipped 2026-08-14)
 - [ ] Activate status-change email reminders in production after repairing deploy credentials or completing a manual deploy + cron install
 - [ ] Janet writes `search_activities` rows on every advancement so the "Latest update" card and timeline stay fresh
 - [ ] Authenticated client portal v1 — named-finalist cards, redacted committee notes, client reactions
@@ -2413,7 +2416,7 @@ GRAFANA_ADMIN_PASSWORD=
 
 # Application
 NODE_ENV=production
-API_PORT=4000
+PORT=4000
 LOG_LEVEL=info
 
 # Client status reminders
@@ -2453,6 +2456,7 @@ SMTP_TIMEOUT_SECONDS=10
 | 1.15 | 2026-08-11 | Knock Team | Intake v1.1 (conversion + stickiness + resilience + a11y): tab-scoped draft recovery preserves a partially completed inquiry through refresh and clears it on success; labelled/semantic fields, browser autofill hints, focused invalid controls, announced fee changes, and a truly required dynamic “Other” position align the UI with its payload; API/network failures preserve the form and present a focused retry plus explicit prefilled-email fallback instead of forced navigation; the focused success dialog makes the reference copyable and seeds the exact reference-scoped email key used by `/status`, making the canonical first status visit zero-click without reviving the deprecated global credential |
 | 1.16 | 2026-08-12 | Knock Team | Assess v1.1 (candidate quality + resilience + correctness + a11y): per-candidate tab-scoped drafts restore interrupted work and clear after confirmed saves; save-time snapshots and locked controls prevent skip/filter races and stale reads; load/save failures offer retryable, focused recovery while cleared optional values now persist; semantic keyboard-operable ratings, pressed tag states, associated labels, announced completeness/save state, control-safe shortcuts, and a per-session rating count reduce friction on the roadmap's top data-quality priority |
 | 1.17 | 2026-08-13 | Knock Team | Status reminders v1 (stickiness + correctness + resilience + safety): a bounded dry-run-by-default worker now turns the five redacted public activity types into canonical status emails; exact status links, phase/progress/next-milestone context, and activity labels come from the verified status response; atomic activity-metadata claims, stale-claim recovery, sent markers, deterministic Message-IDs, per-row failure isolation, non-sensitive logs, conservative lookback/batch caps, a production wrapper, and nine focused tests make unattended delivery safe without a new migration. Production cron activation remains pending behind the known deploy-path blocker |
+| 1.18 | 2026-08-14 | Knock Team | API port contract (deploy reliability): the application now defaults to `PORT=4000`, Compose sets that variable, and the image exposes and probes the same port as Compose and the deploy gate. A focused test runs before the optional integration suite and rejects drift across all four runtime files, the ignored `API_PORT` variable, and stale image references to port 3000. The CI/CD workflow and environment documentation now match the shipped deploy path; automatic migrations remain disabled until a ledger exists. Live deployment still waits on the repository SSH credentials tracked outside this code change. |
 
 ---
 
